@@ -1,0 +1,31 @@
+name: SAFF checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compile Python server
+        run: python -m py_compile server.py
+      - name: Check browser JavaScript
+        run: node --check static/app.js
+      - name: Start service and check health
+        run: |
+          SAFF_SETUP_KEY=ci-test-key python server.py &
+          PID=$!
+          trap "kill $PID" EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:10000/api/health; then exit 0; fi
+            sleep 1
+          done
+          exit 1
